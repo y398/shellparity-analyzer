@@ -189,34 +189,29 @@ function renderScore() {
         const barMelody = melodyByBar[bar];
         let trebleNotes = [];
         
-        // 8分音符スロット（1小節=8スロット, 1スロット=240ticks）で量子化
-        const slotTicks = appState.ticksPerBeat / 2; // 240
+        // 8分音符スロット（1小節=8スロット）で量子化する
+        // beat値（midi_parserが付与）から直接スロットを計算する。
+        // tickの絶対値やstart_tickには依存しないため、あらゆるMIDIファイルで安定動作する。
+        // beat 1.0 → slot 0, beat 1.5 → slot 1, beat 2.0 → slot 2, ... beat 4.5 → slot 7
         const slots = Array(8).fill(null);
         
-        barMelody.forEach((m, idx) => {
-            const relTick = (m.tick - (bar - 1) * appState.ticksPerBeat * 4) - (bar === 1 ? 0 : 0); // 簡略化のため
-            // 実際は絶対tickから小節開始tickを引く
-            const startOfBarTick = (bar - 1) * appState.ticksPerBeat * 4 + (bar === 1 ? 0 : 240); // 240tickのStartマージン考慮
-            // `midi_parser`側での小節計算と整合性を取る
-            const melodyRelTick = m.tick - (240 + (bar - 1) * 1920); // 240 Startから
-            
-            let slotIdx = Math.round(melodyRelTick / slotTicks);
+        barMelody.forEach(m => {
+            const slotIdx = Math.round((m.beat - 1.0) / 0.5);
             if (slotIdx >= 0 && slotIdx < 8) {
                 slots[slotIdx] = { note: m.note, id: `melody-note-${m.tick}`, originalIndex: appState.melody.indexOf(m) };
             }
         });
         
-        // スロットから VexFlow 音符を生成
+        // スロットから VexFlow 音符を生成する
         for (let i = 0; i < 8; i++) {
             if (slots[i]) {
                 const key = midiNoteToVexKey(slots[i].note);
                 const isAccidental = key.includes('#') || key.includes('b');
-                const duration = "8"; // 8分音符固定で簡略化
                 
                 const staveNote = new VF.StaveNote({
                     clef: "treble",
                     keys: [key],
-                    duration: duration
+                    duration: "8" // 8分音符固定で量子化する
                 });
                 
                 if (isAccidental) {
@@ -231,31 +226,31 @@ function renderScore() {
                 trebleNotes.push(staveNote);
             } else {
                 // 空きスロットは8分休符にする
-                const restNote = new VF.StaveNote({
+                trebleNotes.push(new VF.StaveNote({
                     clef: "treble",
                     keys: ["b/4"],
                     duration: "8r"
-                });
-                trebleNotes.push(restNote);
+                }));
             }
         }
         
         // --- コード（Bass）ノートの構築 ---
+        // 楽譜描画用として、先頭コードのみを全音符でBassに配置する
         const barChords = chordsByBar[bar];
         let bassNotes = [];
         
         if (barChords.length > 0) {
-            // コードは小節の頭に全音符としてレンダリングする
+            // 先頭コードを全音符として描画する（楽譜の構造はここで定義）
             const c = barChords[0];
             const keys = c.notes.map(n => midiNoteToVexKey(n));
             
             const chordNote = new VF.StaveNote({
                 clef: "bass",
                 keys: keys,
-                duration: "1" // 全音符
+                duration: "1" // 全音符として固定する
             });
             
-            // フラットやシャープがある場合のアクシデンタル追加
+            // フラットやシャープがある場合のアクシデンタルを追加する
             keys.forEach((k, idx) => {
                 if (k.includes('#') || k.includes('b')) {
                     const symbol = k.includes('#') ? '#' : 'b';
@@ -265,10 +260,9 @@ function renderScore() {
             
             chordNote.chordData = c;
             chordNote.noteId = `chord-note-${c.tick}`;
-            
             bassNotes.push(chordNote);
         } else {
-            // コードがない小節は全休符
+            // コードがない小節は全休符にする
             bassNotes.push(new VF.StaveNote({
                 clef: "bass",
                 keys: ["d/3"],
@@ -287,7 +281,7 @@ function renderScore() {
             voiceTreble.draw(context, staveTreble);
             voiceBass.draw(context, staveBass);
             
-            // 各メロディノートの絶対描画座標（X）を保存
+            // 各メロディノートの絶対描画座標（X）を保存する
             trebleNotes.forEach(staveNote => {
                 if (staveNote.melodyIndex !== undefined) {
                     const originalIndex = staveNote.melodyIndex;
@@ -296,17 +290,25 @@ function renderScore() {
                 }
             });
             
-            // 各コードの絶対描画座標（X）を保存
-            bassNotes.forEach(chordNote => {
-                if (chordNote.chordData !== undefined) {
-                    const x = chordNote.getAbsoluteX();
+            // コードバッジのX座標をbeat位置の比率から推算して全件chordPositionsに登録する
+            // 1小節内に複数のコードがある場合でも全て表示できるようにする
+            if (barChords.length > 0) {
+                // staveのnoteStartX（クレフ・拍子記号の後）と右端からX範囲を計算する
+                const noteStartX = staveBass.getNoteStartX();
+                const noteEndX = staveBass.getX() + staveBass.getWidth() - 10;
+                const noteAreaWidth = noteEndX - noteStartX;
+                
+                barChords.forEach(c => {
+                    // beat値（1.0〜4.5+）から小節内の割合を計算してX座標を推算する
+                    const beatRatio = Math.min((c.beat - 1.0) / 4.0, 0.95);
+                    const estX = noteStartX + beatRatio * noteAreaWidth;
                     appState.chordPositions.push({
-                        tick: chordNote.chordData.tick,
-                        x: x,
-                        name: chordNote.chordData.detected_name
+                        tick: c.tick,
+                        x: estX,
+                        name: c.detected_name || 'N.C.'
                     });
-                }
-            });
+                });
+            }
         } catch (e) {
             console.error("VexFlow 描画エラー (Bar " + bar + "):", e);
         }
