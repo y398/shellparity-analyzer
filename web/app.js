@@ -153,24 +153,24 @@ function renderScore() {
 
     const tpb = appState.ticksPerBeat;
     const startTick = appState.startTick;
-    // 4/4\u62cd\u5b50\u306e1\u5c0f\u7bc0\u306etick\u6570
+    // 4/4拍子の1小節のtick数
     const barLenTicks = tpb * 4;
 
-    // \u5c0f\u7bc0\u306e\u958b\u59cb\u30fb\u7d42\u4e86tick\u3092\u8fd4\u3059\u30d8\u30eb\u30d1\u30fc
+    // 小節の開始・終了tickを返すヘルパー
     const barStartTick = bar => startTick + (bar - 1) * barLenTicks;
     const barEndTick   = bar => startTick + bar * barLenTicks;
 
-    // \u30b3\u30f3\u30c6\u30ca\u306e\u30b5\u30a4\u30ba\u8a2d\u5b9a
+    // コンテナのサイズ設定
     const staveWidth = 240;
     const totalWidth = staveWidth * appState.totalBars + 100;
 
-    // VexFlow \u30ec\u30f3\u30c0\u30e9\u30fc\u306e\u30bb\u30c3\u30c8\u30a2\u30c3\u30d7
+    // VexFlow レンダラーのセットアップ
     const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-    renderer.resize(totalWidth, 310); // \u30b3\u30fc\u30c9\u30d0\u30c3\u30b8\u8868\u793a\u306e\u305f\u3081\u9ad8\u3055\u3092310\u306b\u62e1\u5f35\u3059\u308b
+    renderer.resize(totalWidth, 310); // コードバッジ表示のため高さを310に拡張する
     const context = renderer.getContext();
     context.setFont("Arial", 10, "").setBackgroundFillStyle("#eed");
 
-    // \u5404\u5c0f\u7bc0\u306e\u97f3\u7b26\u30fb\u548c\u97f3\u3092\u5206\u985e
+    // 各小節の音符・和音を分類
     const melodyByBar = {};
     const chordsByBar = {};
     for (let bar = 1; bar <= appState.totalBars; bar++) {
@@ -178,17 +178,17 @@ function renderScore() {
         chordsByBar[bar] = appState.chords.filter(c => c.bar === bar);
     }
 
-    // \u5c0f\u7bc0\u3092\u307e\u305f\u3050\u97f3\u7b26\u306e\u30bf\u30a4\u3092\u7ba1\u7406\u3059\u308b\u30ea\u30b9\u30c8
-    // { toBar, key, melodyIndex, noteObj } \u306e\u5f62\u5f0f\u3067\u6b21\u5c0f\u7bc0\u6700\u521d\u306e\u97f3\u7b26\u3068\u63a5\u7d9a\u3059\u308b
+    // 小節をまたぐ音符のタイを管理するリスト
+    // { toBar, key, melodyIndex, noteObj } の形式で次小節最初の音符と接続する
     let pendingTies = []; // { bar, key, remainTicks, origMelodyIndex }
 
-    // \u5c0f\u7bc0\u3054\u3068\u306b\u63cf\u753b
+    // 小節ごとに描画
     for (let bar = 1; bar <= appState.totalBars; bar++) {
         const isFirst = (bar === 1);
         const x = isFirst ? 10 : 80 + (bar - 1) * staveWidth;
         const width = isFirst ? staveWidth + 70 : staveWidth;
 
-        // \u8b5c\u8868\uff08Stave\uff09\u306e\u751f\u6210
+        // 譜表（Stave）の生成
         const staveTreble = new VF.Stave(x, 15, width);
         const staveBass   = new VF.Stave(x, 135, width);
 
@@ -200,7 +200,7 @@ function renderScore() {
         staveTreble.setContext(context).draw();
         staveBass.setContext(context).draw();
 
-        // \u5927\u62ec\u5f27\uff08Brace\uff09\u3068\u958b\u59cb\u5c0f\u7bc0\u7dda
+        // 大括弧（Brace）と開始小節線
         if (isFirst) {
             new VF.StaveConnector(staveTreble, staveBass)
                 .setType(VF.StaveConnector.type.BRACE)
@@ -210,7 +210,7 @@ function renderScore() {
                 .setContext(context).draw();
         }
 
-        // \u5c0f\u7bc0\u7d42\u308f\u308a\u306e\u7dda
+        // 小節終わりの線
         const connectorType = (bar === appState.totalBars)
             ? VF.StaveConnector.type.DOUBLE
             : VF.StaveConnector.type.SINGLE;
@@ -219,22 +219,22 @@ function renderScore() {
             .setContext(context).draw();
 
         // =====================================================================
-        // --- \u30e1\u30ed\u30c7\u30a3\uff08Treble\uff09\u30ce\u30fc\u30c8\u306e\u69cb\u7bc9 ---
-        // \u91cf\u5b50\u5316\u3092\u5ec3\u6b62\u3057\u3001MIDI\u306e\u5b9f\u969b\u306eduration\u304b\u3089\u97f3\u4fa1\u3092\u8a08\u7b97\u3059\u308b
+        // --- メロディ（Treble）ノートの構築 ---
+        // 量子化を廃止し、MIDIの実際のdurationから音価を計算する
         // =====================================================================
         const barMelody = [...melodyByBar[bar]].sort((a, b) => a.tick - b.tick);
         let trebleNotes = [];
-        // \u30bf\u30a4\u63a5\u7d9a\u7528\uff1a{ prevNote, key, melodyIndex } \u306e\u30ea\u30b9\u30c8
-        let tieTargets = []; // \u3053\u306e\u5c0f\u7bc0\u5185\u3067\u63a5\u7d9a\u306e\u5fc5\u8981\u306a\u30bf\u30a4\u60c5\u5831
+        // タイ接続用：{ prevNote, key, melodyIndex } のリスト
+        let tieTargets = []; // この小節内で接続の必要なタイ情報
 
-        // \u524d\u5c0f\u7bc0\u304b\u3089\u306e\u30bf\u30a4\u5f15\u304d\u7d99\u304e\u51e6\u7406
+        // 前小節からのタイ引き継ぎ処理
         let myPendingTies = pendingTies.filter(t => t.bar === bar);
         pendingTies = pendingTies.filter(t => t.bar !== bar);
 
-        // \u30ab\u30fc\u30bd\u30eb\uff1a\u73fe\u5728\u5c0f\u7bc0\u5185\u306e\u7d76\u5bfetick\u5024
+        // カーソル：現在小節内の絶対tick値
         let cursorTick = barStartTick(bar);
 
-        // \u524d\u5c0f\u7bc0\u304b\u3089\u6301\u3061\u8d8a\u3057\u305f\u97f3\u7b26\u3092\u5148\u5934\u306b\u914d\u7f6e\u3059\u308b
+        // 前小節から持ち越した音符を先头に配置する
         for (const pt of myPendingTies) {
             let rem = pt.remainTicks;
             let firstPart = true;
@@ -246,30 +246,30 @@ function renderScore() {
                 else if (pt.key.includes('b') && pt.key !== 'b/4') sn.addModifier(new VF.Accidental('b'), 0);
 
                 if (firstPart) {
-                    // \u524d\u5c0f\u7bc0\u6700\u5f8c\u306e\u97f3\u7b26\u3068\u30bf\u30a4\u3067\u7d50\u3076
+                    // 前小節最後の音符とタイで結ぶ
                     tieTargets.push({ prevNote: pt.prevNote, nextNote: sn, indices: [0] });
                     firstPart = false;
                 }
-                // \u540c\u3058\u97f3\u4fa1\u304c\u5206\u5272\u3055\u308c\u308b\u5834\u5408\uff08\u8a2d\u8a08\u4e0a\u307e\u308c\uff09
-                // \u5c0f\u7bc0\u5185\u5206\u5272\u306e\u30bf\u30a4\u306f\u524d\u306e\u97f3\u7b26\u3092\u8a18\u6191\u3057\u3066\u3044\u308c\u3070\u6dfb\u52a0\u3067\u304d\u308b
+                // 同じ音価が分割される場合（設計上まれ）
+                // 小節内分割のタイは前の音符を記憑していれば添加できる
                 trebleNotes.push(sn);
                 rem -= usedTicks;
                 cursorTick += usedTicks;
 
                 if (rem > 0 && cursorTick >= barEndTick(bar)) {
-                    // \u307e\u305f\u5c0f\u7bc0\u3092\u307e\u305f\u3050
+                    // また小節をまたぐ
                     pendingTies.push({ bar: bar + 1, key: pt.key, remainTicks: rem, prevNote: sn, origMelodyIndex: pt.origMelodyIndex });
                     rem = 0;
                 }
             }
         }
 
-        // \u30e1\u30ed\u30c7\u30a3\u97f3\u7b26\u3092\u5c0f\u7bc0\u5185\u306e\u30ab\u30fc\u30bd\u30eb\u306b\u5f93\u3063\u3066\u914d\u7f6e\u3059\u308b
+        // メロディ音符を小節内のカーソルに従って配置する
         for (const m of barMelody) {
             const noteTick = m.tick;
 
-            // \u30ab\u30fc\u30bd\u30eb\u304b\u3089\u97f3\u7b26\u958b\u59cb\u307e\u3067\u306e\u7a7a\u304d\u306b\u4f11\u7b26\u3092\u633f\u5165\u3059\u308b
-            if (noteTick > cursorTick + 10) { // 10tick\u4ee5\u4e0a\u306e\u7a7a\u304d\u306e\u307f\u4f11\u7b26\u5316\uff08\u5c0f\u3055\u306a\u30bf\u30a4\u30df\u30f3\u30b0\u8aa4\u5dee\u3092\u7121\u8996\uff09
+            // カーソルから音符開始までの空きに休符を挿入する
+            if (noteTick > cursorTick + 10) { // 10tick以上の空きのみ休符化（小さなタイミング誤差を無視）
                 let restTicks = noteTick - cursorTick;
                 while (restTicks > 0 && cursorTick < barEndTick(bar)) {
                     const avail = barEndTick(bar) - cursorTick;
@@ -280,13 +280,13 @@ function renderScore() {
                 }
             }
 
-            // \u97f3\u7b26\u306e\u5c0f\u7bc0\u5185\u6709\u52b9tick\u6570\u3092\u8a08\u7b97\u3059\u308b\uff08\u5c0f\u7bc0\u3092\u307e\u305f\u3050\u5834\u5408\u306f\u5c0f\u7bc0\u5185\u5206\u306e\u307f\uff09
+            // 音符の小節内有効tick数を計算する（小節をまたぐ場合は小節内分のみ）
             const noteEndAbsTick = m.tick + m.duration;
             const inBarTicks = Math.min(noteEndAbsTick, barEndTick(bar)) - noteTick;
             const key = midiNoteToVexKey(m.note);
             const origIndex = appState.melody.indexOf(m);
 
-            // \u97f3\u7b26\u3092\u5c0f\u7bc0\u5185\u306b\u5206\u5272\u3057\u3066\u914d\u7f6e\u3059\u308b
+            // 音符を小節内に分割して配置する
             let noteTicsLeft = inBarTicks;
             let prevSn = null;
             while (noteTicsLeft > 0 && cursorTick < barEndTick(bar)) {
@@ -296,12 +296,12 @@ function renderScore() {
                 if (key.includes('#')) sn.addModifier(new VF.Accidental('#'), 0);
                 else if (key.includes('b') && !key.startsWith('b/')) sn.addModifier(new VF.Accidental('b'), 0);
 
-                // \u5c0f\u7bc0\u5185\u3067\u5206\u5272\u3055\u308c\u305f\u5834\u5408\u306f\u30bf\u30a4\u3067\u63a5\u7d9a\u3059\u308b
+                // 小節内で分割された場合はタイで接続する
                 if (prevSn) {
                     tieTargets.push({ prevNote: prevSn, nextNote: sn, indices: [0] });
                 }
 
-                // \u518d\u751f\u540c\u671f\u7528X\u5ea7\u6a19\u4fdd\u6301\uff08\u5206\u5272\u5148\u982d\u306e\u97f3\u7b26\u306e\u307f\u767b\u9332\uff09
+                // 再生同期用X座標保持（分割先頭の音符のみ登録）
                 if (prevSn === null) {
                     sn.melodyIndex = origIndex;
                     sn.noteId = `melody-note-${m.tick}`;
@@ -313,7 +313,7 @@ function renderScore() {
                 cursorTick += usedTicks;
             }
 
-            // \u5c0f\u7bc0\u3092\u307e\u305f\u3050\u97f3\u7b26\u3092\u6b21\u5c0f\u7bc0\u3078\u6301\u3061\u8d8a\u3059
+            // 小節をまたぐ音符を次小節へ持ち越す
             const crossTicks = noteEndAbsTick - barEndTick(bar);
             if (crossTicks > 0 && prevSn !== null) {
                 pendingTies.push({ bar: bar + 1, key, remainTicks: crossTicks, prevNote: prevSn, origMelodyIndex: origIndex });
@@ -322,7 +322,7 @@ function renderScore() {
             cursorTick = Math.min(noteTick + inBarTicks, barEndTick(bar));
         }
 
-        // \u5c0f\u7bc0\u672b\u5c3e\u306e\u6b8b\u308a\u3092\u4f11\u7b26\u3067\u57cb\u3081\u308b
+        // 小節末尾の残りを休符で埋める
         let tailTicks = barEndTick(bar) - cursorTick;
         while (tailTicks > 5) {
             const { vex, usedTicks } = ticksToVexDuration(tailTicks, tpb);
@@ -331,8 +331,8 @@ function renderScore() {
         }
 
         // =====================================================================
-        // --- \u30b3\u30fc\u30c9\uff08Bass\uff09\u30ce\u30fc\u30c8\u306e\u69cb\u7bc9 ---
-        // \u5c0f\u7bc0\u5185\u306e\u5168\u30b3\u30fc\u30c9\u3092\u6b21\u306e\u30b3\u30fc\u30c9\u307e\u3067\u306e\u9593\u9694\u304b\u3089\u97f3\u4fa1\u3092\u8a08\u7b97\u3057\u3066\u914d\u7f6e\u3059\u308b
+        // --- コード（Bass）ノートの構築 ---
+        // 小節内の全コードを次のコードまでの間隔から音価を計算して配置する
         // =====================================================================
         const barChords = [...chordsByBar[bar]].sort((a, b) => a.tick - b.tick);
         let bassNotes = [];
@@ -341,31 +341,56 @@ function renderScore() {
             let bassCursor = barStartTick(bar);
 
             barChords.forEach((c, i) => {
-                // \u6b21\u306e\u30b3\u30fc\u30c9\u3082\u3057\u304f\u306f\u5c0f\u7bc0\u7d42\u4e86\u307e\u3067\u306e\u9593\u9694\u3092\u8a08\u7b97\u3059\u308b
+                // コードが鳴るまでの空き時間を休符で埋める
+                if (c.tick > bassCursor + 10) {
+                    let restTicks = c.tick - bassCursor;
+                    while (restTicks > 0 && bassCursor < barEndTick(bar)) {
+                        const avail = barEndTick(bar) - bassCursor;
+                        const { vex, usedTicks } = ticksToVexDuration(Math.min(restTicks, avail), tpb);
+                        bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: vex + 'r' }));
+                        restTicks -= usedTicks;
+                        bassCursor += usedTicks;
+                    }
+                }
+
+                // 次のコードもしくは小節終了までの間隔を計算する
                 const nextTick = (i + 1 < barChords.length)
                     ? barChords[i + 1].tick
                     : barEndTick(bar);
-                const chordTicks = Math.max(nextTick - c.tick, tpb / 4); // \u6700\u4f4e16\u5206\u97f3\u7b26\u5206
+                
+                // 次のコードまでのtick数を小節内に収める
+                let chordTicks = Math.min(nextTick - c.tick, barEndTick(bar) - c.tick);
                 const keys = c.notes.map(n => midiNoteToVexKey(n));
 
-                // \u97f3\u4fa1\u3092\u8a08\u7b97\u3059\u308b\uff08\u8907\u6570\u97f3\u4fa1\u306b\u5206\u5272\u3055\u308c\u308b\u5834\u5408\u306f\u6700\u521d\u306e\u307f\u4f7f\u7528\uff09
-                const { vex } = ticksToVexDuration(Math.min(chordTicks, barEndTick(bar) - c.tick), tpb);
+                let isFirstNoteOfChord = true;
+                
+                // コードの長さを分割して配置する（残余がある場合は複数音符に）
+                while (chordTicks > 0 && bassCursor < barEndTick(bar)) {
+                    const avail = barEndTick(bar) - bassCursor;
+                    const { vex, usedTicks } = ticksToVexDuration(Math.min(chordTicks, avail), tpb);
+                    
+                    const chordNote = new VF.StaveNote({ clef: "bass", keys, duration: vex });
 
-                const chordNote = new VF.StaveNote({ clef: "bass", keys, duration: vex });
+                    // アクシデンタルの追加
+                    keys.forEach((k, idx) => {
+                        if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
+                        else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
+                    });
 
-                // \u30a2\u30af\u30b7\u30c7\u30f3\u30bf\u30eb\u306e\u8ffd\u52a0\u3092\u3059\u308b
-                keys.forEach((k, idx) => {
-                    if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
-                    else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
-                });
-
-                chordNote.chordData = c;
-                chordNote.noteId = `chord-note-${c.tick}`;
-                bassNotes.push(chordNote);
-                bassCursor += chordTicks;
+                    if (isFirstNoteOfChord) {
+                        chordNote.chordData = c;
+                        chordNote.noteId = `chord-note-${c.tick}`;
+                        isFirstNoteOfChord = false;
+                    }
+                    
+                    // ベース音符のタイは省略（視認性優先）し、音符を並べるのみとする
+                    bassNotes.push(chordNote);
+                    chordTicks -= usedTicks;
+                    bassCursor += usedTicks;
+                }
             });
 
-            // \u5c0f\u7bc0\u672b\u5c3e\u306e\u6b8b\u308a\u3092\u4f11\u7b26\u3067\u57cb\u3081\u308b
+            // 小節末尾の残りを休符で埋める
             let bassLeft = barEndTick(bar) - bassCursor;
             while (bassLeft > 5) {
                 const { vex, usedTicks } = ticksToVexDuration(bassLeft, tpb);
@@ -373,12 +398,12 @@ function renderScore() {
                 bassLeft -= usedTicks;
             }
         } else {
-            // \u30b3\u30fc\u30c9\u304c\u306a\u3044\u5c0f\u7bc0\u306f\u5168\u4f11\u7b26\u306b\u3059\u308b
+            // コードがない小節は全休符にする
             bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: "1r" }));
         }
 
         // =====================================================================
-        // \u30d5\u30a9\u30fc\u30de\u30c3\u30c8\u3068\u63cf\u753b
+        // フォーマットと描画
         // =====================================================================
         try {
             const voiceTreble = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(trebleNotes);
@@ -390,7 +415,7 @@ function renderScore() {
             voiceTreble.draw(context, staveTreble);
             voiceBass.draw(context, staveBass);
 
-            // \u30bf\u30a4\u306e\u63cf\u753b\uff08\u5c0f\u7bc0\u5185\u5206\u5272\u30bf\u30a4\uff09
+            // タイの描画（小節内分割タイ）
             for (const t of tieTargets) {
                 try {
                     new VF.StaveTie({
@@ -402,7 +427,7 @@ function renderScore() {
                 } catch (_) {}
             }
 
-            // \u5404\u30e1\u30ed\u30c7\u30a3\u30ce\u30fc\u30c8\u306e\u7d76\u5bfe\u63cf\u753b\u5ea7\u6a19\uff08X\uff09\u3092\u4fdd\u5b58\u3059\u308b
+            // 各メロディノートの絶対描画座標（X）を保存する
             trebleNotes.forEach(sn => {
                 if (sn.melodyIndex !== undefined) {
                     appState.staveNotePositions.push({
@@ -413,7 +438,7 @@ function renderScore() {
                 }
             });
 
-            // \u30b3\u30fc\u30c9\u30d0\u30c3\u30b8\u306eX\u5ea7\u6a19\u3092\u5b9f\u969b\u306egetAbsoluteX()\u3067\u767b\u9332\u3059\u308b
+            // コードバッジのX座標を実際のgetAbsoluteX()で登録する
             bassNotes.forEach(bn => {
                 if (bn.chordData !== undefined) {
                     appState.chordPositions.push({
@@ -424,12 +449,12 @@ function renderScore() {
                 }
             });
         } catch (e) {
-            console.error("VexFlow \u63cf\u753b\u30a8\u30e9\u30fc (Bar " + bar + "):", e);
+            console.error("VexFlow 描画エラー (Bar " + bar + "):", e);
         }
     }
 
-    // \u5c0f\u7bc0\u6307\u5411\u30bf\u30a4\uff08\u5c0f\u7bc0\u3092\u307e\u305f\u3050\u30bf\u30a4\uff09\u306f pendingTies \u306e\u30b7\u30b9\u30c6\u30e0\u3067\u6b21\u5c0f\u7bc0\u5148\u982d\u3067\u51e6\u7406\u3055\u308c\u308b\u305f\u3081\u3001\n    // \u5168\u5c0f\u7bc0\u63cf\u753b\u5f8c\u306b\u6b8b\u3063\u305f\u672a\u8868\u793a\u306e\u30bf\u30a4\u3092\u307e\u3068\u3081\u3066\u63cf\u753b\u3059\u308b\u3053\u3068\u306f\u3067\u304d\u306a\u3044\u305f\u3081\u7565\u3059\u3002
-    // \uff08\u6700\u5f8c\u306e\u5c0f\u7bc0\u307e\u305f\u304e\u306e\u30bf\u30a4\u306f\u897f\u6d0b\u697d\u8b5c\u60e3\u6163\u4e0a\u3001\u660e\u793a\u3055\u308c\u306a\u3044\u3053\u3068\u3082\u591a\u3044\uff09
+    // 小節指向タイ（小節をまたぐタイ）は pendingTies のシステムで次小節先頭で処理されるため、\n    // 全小節描画後に残った未表示のタイをまとめて描画することはできないため略す。
+    // （最後の小節またぎのタイは西洋楽譜惣慣上、明示されないことも多い）
 }
 
 // 楽譜の音符の上にパリティマークと度数、コードバッジを重ねて描画する
