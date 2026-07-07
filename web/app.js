@@ -372,7 +372,7 @@ function renderChart() {
     const ctx = document.getElementById('parity-chart').getContext('2d');
     
     if (parityChart) {
-        parityChart.destroy(); // 既存グラフを破棄
+        parityChart.destroy(); // 既存グラフを破棄する
     }
     
     if (appState.melody.length === 0) return;
@@ -385,7 +385,7 @@ function renderChart() {
     const dataPoints = appState.melody.map(m => m.tension);
     const pointColors = appState.melody.map(m => {
         // e = オレンジ, o = 緑
-        return m.parity === 'e' ? '#f97316' : '#10b981';
+        return m.parity === 'e' ? '#ea580c' : '#059669';
     });
     
     parityChart = new Chart(ctx, {
@@ -395,7 +395,7 @@ function renderChart() {
             datasets: [{
                 label: 'シェル傾性 (緊張度)',
                 data: dataPoints,
-                borderColor: 'rgba(139, 92, 246, 0.4)',
+                borderColor: 'rgba(124, 58, 237, 0.4)', /* 白背景で見やすい紫色に変更する */
                 borderWidth: 2,
                 pointBackgroundColor: pointColors,
                 pointBorderColor: pointColors,
@@ -426,7 +426,7 @@ function renderChart() {
             scales: {
                 y: {
                     min: -0.3,
-                    max: 3.3,
+                    max: 3.6, /* 小節ラベル用の余白を確保するため、最大値を3.3から3.6へ広げる */
                     ticks: {
                         stepSize: 1,
                         callback: function(value) {
@@ -434,24 +434,87 @@ function renderChart() {
                             const labels = ['0: 安定 (odd)', '1: 弱緊張 (2/6)', '2: 中緊張 (4/b6)', '3: 強緊張 (b2)'];
                             return labels[value];
                         },
-                        color: '#9ca3af'
+                        color: '#475569' /* 白背景用に暗いグレーへ変更する */
                     },
                     grid: {
-                        color: 'rgba(255, 255, 255, 0.05)'
+                        color: 'rgba(0, 0, 0, 0.06)' /* グリッド線を薄い黒透過へ変更する */
                     }
                 },
                 x: {
                     ticks: {
-                        color: '#9ca3af',
+                        color: '#475569', /* 白背景用に暗いグレーへ変更する */
                         maxRotation: 45,
                         minRotation: 45
                     },
                     grid: {
-                        color: 'rgba(255, 255, 255, 0.03)'
+                        color: 'rgba(0, 0, 0, 0.03)' /* グリッド線を薄い黒透過へ変更する */
                     }
                 }
             }
-        }
+        },
+        plugins: [{
+            id: 'barLines',
+            afterDraw: (chart) => {
+                const ctx = chart.ctx;
+                const xAxis = chart.scales.x;
+                const yAxis = chart.scales.y;
+                
+                ctx.save();
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.15)'; // 白背景に適した薄いグレー
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]); // 破線にする
+                
+                // 最初の小節（Bar 1）のラベルを最初のデータ点の真上に描画する
+                if (appState.melody.length > 0) {
+                    const xFirst = xAxis.getPixelForTick(0);
+                    ctx.fillStyle = '#475569';
+                    ctx.font = 'bold 10px sans-serif';
+                    ctx.textAlign = 'left'; // グラフ枠外へのはみ出しを防ぐため左揃えにする
+                    ctx.textBaseline = 'bottom';
+                    ctx.fillText('Bar 1', xFirst, yAxis.top - 4);
+                }
+                
+                for (let i = 1; i < appState.melody.length; i++) {
+                    const prev = appState.melody[i - 1];
+                    const curr = appState.melody[i];
+                    
+                    // 小節が切り替わったタイミングを検出する
+                    if (curr.bar !== prev.bar) {
+                        const xPrev = xAxis.getPixelForTick(i - 1);
+                        const xCurr = xAxis.getPixelForTick(i);
+                        
+                        const prevBeat = prev.beat;
+                        const currBeat = curr.beat;
+                        
+                        // 4/4拍子において小節の終端は5.0相当
+                        const distToEnd = 5.0 - prevBeat;
+                        const distFromStart = currBeat - 1.0;
+                        
+                        let ratio = 0.5;
+                        if (distToEnd + distFromStart > 0) {
+                            ratio = distToEnd / (distToEnd + distFromStart);
+                        }
+                        
+                        // 前後のデータポイント位置から小節境界のX座標を線形補間する
+                        const xMid = xPrev + (xCurr - xPrev) * ratio;
+                        
+                        // 縦の小節線を描画する
+                        ctx.beginPath();
+                        ctx.moveTo(xMid, yAxis.top);
+                        ctx.lineTo(xMid, yAxis.bottom);
+                        ctx.stroke();
+                        
+                        // 小節番号テキストを描画する
+                        ctx.fillStyle = '#475569';
+                        ctx.font = 'bold 10px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillText(`Bar ${curr.bar}`, xMid, yAxis.top - 4);
+                    }
+                }
+                ctx.restore();
+            }
+        }]
     });
 }
 

@@ -3,29 +3,29 @@
    ========================================================================== */
 
 :root {
-    /* Color Palette */
-    --bg-main: #0b0f19;
-    --bg-card: rgba(22, 28, 45, 0.65);
-    --bg-card-border: rgba(255, 255, 255, 0.08);
-    --text-primary: #f3f4f6;
-    --text-secondary: #9ca3af;
-    --text-muted: #6b7280;
+    /* カラーパレット (ライトテーマ向けに白・グレーを基調に再設計) */
+    --bg-main: #f8fafc; /* メイン背景色（薄いグレー） */
+    --bg-card: #ffffff; /* カード背景色（純白） */
+    --bg-card-border: rgba(0, 0, 0, 0.08); /* カード枠線 */
+    --text-primary: #0f172a; /* 主要テキスト（濃いグレー） */
+    --text-secondary: #475569; /* 補助テキスト */
+    --text-muted: #94a3b8; /* 非活性・低重要度テキスト */
     
-    --primary: #8b5cf6;
-    --primary-glow: rgba(139, 92, 246, 0.3);
+    --primary: #7c3aed; /* メインテーマカラー（視認性の高い紫） */
+    --primary-glow: rgba(124, 58, 237, 0.15); /* グローエフェクト用 */
     
-    /* Parity Specific Colors */
-    --parity-even: #f97316; /* Orange */
-    --parity-even-glow: rgba(249, 115, 22, 0.25);
-    --parity-odd: #4b5563;  /* Dark Gray for 'o' icon */
-    --parity-odd-green: #10b981; /* Green for Odd in Graph */
-    --parity-odd-green-glow: rgba(16, 185, 129, 0.25);
+    /* パリティ（偶奇性）関連カラー */
+    --parity-even: #ea580c; /* 偶数シェル：緊張（オレンジ） */
+    --parity-even-glow: rgba(234, 88, 12, 0.15);
+    --parity-odd: #64748b;  /* 奇数シェル：安定（グレー、アイコン用） */
+    --parity-odd-green: #059669; /* グラフ上の奇数シェル（緑） */
+    --parity-odd-green-glow: rgba(5, 150, 105, 0.15);
     
-    /* Transitions */
+    /* トランジション設定 */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Reset & Base Styles */
+/* リセット & ベーススタイル */
 * {
     box-sizing: border-box;
     margin: 0;
@@ -42,7 +42,7 @@ body {
     overflow-x: hidden;
 }
 
-/* Background Decoration */
+/* 背景のグラデーション装飾 (ライトテーマに合わせて不透明度を調整) */
 .background-decor {
     position: fixed;
     top: -10%;
@@ -50,8 +50,8 @@ body {
     width: 120%;
     height: 120%;
     background: 
-        radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.15) 0%, transparent 40%),
-        radial-gradient(circle at 85% 85%, rgba(249, 115, 22, 0.1) 0%, transparent 45%);
+        radial-gradient(circle at 15% 15%, rgba(124, 58, 237, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(234, 88, 12, 0.04) 0%, transparent 45%);
     z-index: -1;
     pointer-events: none;
 }
@@ -75,7 +75,8 @@ body {
     font-size: 2.8rem;
     font-weight: 800;
     letter-spacing: -0.05em;
-    background: linear-gradient(135deg, #fff 30%, var(--primary) 100%);
+    /* 白背景で見えるように開始色をテキスト色に変更する */
+    background: linear-gradient(135deg, var(--text-primary) 30%, var(--primary) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
@@ -93,25 +94,25 @@ body {
     font-weight: 300;
 }
 
-/* Cards (Glassmorphism) */
+/* カード (ライトテーマ向けのソフトな影に調整) */
 .card {
     background: var(--bg-card);
     border: 1px solid var(--bg-card-border);
     border-radius: 1.25rem;
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04); /* 濃すぎる影を淡い影に変更する */
     padding: 2rem;
 }
 
-/* Drag & Drop Upload Section */
+/* ドラッグ＆ドロップ アップロードセクション */
 .upload-section {
     width: 100%;
 }
 
 .drop-zone {
-    border: 2px dashed rgba(139, 92, 246, 0.3);
-    background: rgba(22, 28, 45, 0.3);
+    border: 2px dashed rgba(124, 58, 237, 0.25);
+    background: rgba(0, 0, 0, 0.01); /* 暗い背景からごく薄い透過黒へ変更する */
     border-radius: 1.25rem;
     padding: 2.5rem;
     text-align: center;
@@ -121,7 +122,7 @@ body {
 
 .drop-zone:hover, .drop-zone.dragover {
     border-color: var(--primary);
-    background: rgba(139, 92, 246, 0.05);
+    background: rgba(124, 58, 237, 0.03);
     box-shadow: 0 0 20px var(--primary-glow);
 }
 
@@ -229,18 +230,18 @@ body {
 }
 
 .btn-playback {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(0, 0, 0, 0.04); /* 薄い黒透過背景へ変更する */
     color: var(--text-primary);
     padding: 0.6rem 1.25rem;
     border-radius: 0.5rem;
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(0, 0, 0, 0.06); /* 白背景に調和するボーダー */
 }
 
 .btn-playback:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(0, 0, 0, 0.08);
     transform: translateY(-1px);
 }
 
@@ -277,7 +278,7 @@ body {
     appearance: none;
     width: 80px;
     height: 6px;
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(0, 0, 0, 0.1); /* スライダーの溝を暗い色に変更する */
     border-radius: 3px;
     outline: none;
 }
@@ -300,8 +301,8 @@ body {
 
 .tempo-num-input {
     width: 54px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.03); /* 数値入力欄を薄いグレーへ */
+    border: 1px solid rgba(0, 0, 0, 0.08);
     border-radius: 4px;
     color: var(--text-primary);
     padding: 0.15rem 0.3rem;
@@ -402,26 +403,26 @@ body {
 .degree-text-lbl {
     font-size: 12px;
     font-weight: 700;
-    color: var(--text-primary);
-    background: rgba(11, 15, 25, 0.7);
+    color: #ffffff; /* 文字色を白に固定する */
+    background: #0f172a; /* 暗い背景（Slate-900）に固定して視認性を確保する */
     padding: 1px 4px;
     border-radius: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(0, 0, 0, 0.15);
     white-space: nowrap;
 }
 
-/* Code Badge Overlay under staves */
+/* 楽譜の下部に重ねて表示するコード名バッジ */
 .code-badge-overlay {
     position: absolute;
     transform: translateX(-50%);
-    background: #1e1b4b; /* 暗い紫色で白背景に対する視認性を確保 */
-    border: 1px solid rgba(139, 92, 246, 0.5);
-    color: #e9d5ff; /* 明るい紫色 */
+    background: #7c3aed; /* 白背景で視認しやすい鮮やかな紫に変更する */
+    border: 1px solid rgba(124, 58, 237, 0.3);
+    color: #ffffff; /* 文字を白に固定する */
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 13px;
     font-weight: 700;
-    box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.15);
     backdrop-filter: blur(4px);
 }
 
@@ -456,7 +457,7 @@ body {
     position: relative;
     height: 220px;
     width: 100%;
-    background: rgba(255, 255, 255, 0.01);
+    background: #ffffff; /* 純白へ変更する */
     border: 1px solid var(--bg-card-border);
     border-radius: 0.75rem;
     padding: 1rem;
@@ -525,7 +526,7 @@ body {
 
 .deg-demo {
     flex-shrink: 0;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(0, 0, 0, 0.03); /* 白背景用の薄いグレーに変更する */
     border: 1px solid var(--bg-card-border);
     padding: 4px 10px;
     border-radius: 6px;
