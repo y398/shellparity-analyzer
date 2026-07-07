@@ -103,10 +103,11 @@ def analyze_midi_file(midi_path):
         }
         analyzed_melody.append(m_data)
         
-    # 4. 分析結果全体の辞書を作成
+    # 4. 分析結果全体の辞書を作成する
     return {
         'file_name': os.path.basename(midi_path),
         'ticks_per_beat': ticks_per_beat,
+        'start_tick': raw_data['start_tick'], # JS側で小節開始位置の計算に使用する
         'melody': analyzed_melody,
         'chords': detected_chords
     }

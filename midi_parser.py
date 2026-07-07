@@ -192,6 +192,7 @@ def parse_midi(midi_path):
     return {
         'ticks_per_beat': ticks_per_beat,
         'tempo': initial_bpm,
+        'start_tick': start_tick, # Startマーカーの絶対tick値（JS側で小節後半計算に使用）
         'melody': melody_events,
         'chords': chord_events
     }
