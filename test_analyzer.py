@@ -69,9 +69,10 @@ class TestShellParityAnalyzer(unittest.TestCase):
         self.assertEqual(res3['parity'], 'o')
         self.assertEqual(res3['tension'], 0)
         
-        # 4. 分数コード: C/E(I/III)におけるC4(ド) -> Rt/6, even, 緊張度2 (Eに対し短6度=中緊張)
+        # 4. 分数コード: C/E(I/III)におけるC4(ド) -> Rt/b6, even, 緊張度2 (Eに対し短6度=中緊張)
+        # DETAIL_DEGREESを使用するため短6度は 'b6' と表記される
         res4 = degree_calculator.calculate_degree_info(60, 40, 0, is_slash=True)
-        self.assertEqual(res4['degree_text'], 'Rt/6')
+        self.assertEqual(res4['degree_text'], 'Rt/b6')
         self.assertEqual(res4['parity'], 'e')
         self.assertEqual(res4['tension'], 2)
 

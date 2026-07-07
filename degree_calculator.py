@@ -107,15 +107,15 @@ def calculate_degree_info(melody_note, bass_note, root_val, is_slash=False):
     tension = TENSION_MAP[diff_bass]
     color = 'orange' if parity == 'e' else 'green'
     
-    # 度数テキストの生成
+    # 度数テキストの生成（DETAIL_DEGREESに切り替え、減5度・短3度等を区別する）
     if is_slash:
-        # 分数コードの場合：「コードルート対メロディの簡易度数 / ベース対メロディの簡易度数」
-        root_deg = SIMPLE_DEGREES[diff_root]
-        bass_deg = SIMPLE_DEGREES[diff_bass]
+        # 分数コードの場合：「コードルート対メロディの詳細度数 / ベース対メロディの詳細度数」
+        root_deg = DETAIL_DEGREES[diff_root]
+        bass_deg = DETAIL_DEGREES[diff_bass]
         degree_text = f"{root_deg}/{bass_deg}"
     else:
-        # 通常コードの場合：「ベース（＝ルート）対メロディの簡易度数」
-        degree_text = SIMPLE_DEGREES[diff_bass]
+        # 通常コードの場合：「ベース（＝ルート）対メロディの詳細度数」
+        degree_text = DETAIL_DEGREES[diff_bass]
         
     return {
         'degree_text': degree_text,
