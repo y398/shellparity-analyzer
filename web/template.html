@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shell Parity Analyzer</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- VexFlow (楽譜描画用) -->
+    <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
+    <!-- Chart.js (折れ線グラフ用) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="background-decor"></div>
+    
+    <div class="app-container">
+        <!-- ヘッダー -->
+        <header class="app-header">
+            <h1 class="logo">Shell Parity <span>Analyzer</span></h1>
+            <p class="subtitle">MIDIデータからシェルパリティ（度数・偶奇性・シェル傾性）を自動的に分析・視覚化します</p>
+        </header>
+        
+        <!-- インポート（ドラッグ＆ドロップ）領域 -->
+        <section class="upload-section">
+            <div id="drop-zone" class="drop-zone">
+                <div class="drop-zone-content">
+                    <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+                    </svg>
+                    <p class="drop-text">ここに分析したい MIDI ファイルをドラッグ＆ドロップ</p>
+                    <span class="or-text">または</span>
+                    <label for="file-input" class="file-label">ファイルを選択
+                        <input type="file" id="file-input" accept=".mid,.midi" style="display: none;">
+                    </label>
+                </div>
+            </div>
+        </section>
+        
+        <!-- メイン分析結果エリア -->
+        <main class="analysis-main card">
+            <div class="card-header">
+                <div class="file-info">
+                    <span class="status-badge" id="status-badge">Ready</span>
+                    <span class="file-name" id="display-file-name">test.mid</span>
+                </div>
+                <!-- 再生コントロール -->
+                <div class="playback-controls">
+                    <button id="btn-play" class="btn btn-playback" disabled>
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Play
+                    </button>
+                    <button id="btn-pause" class="btn btn-playback" disabled style="display: none;">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> Pause
+                    </button>
+                    <button id="btn-stop" class="btn btn-playback" disabled>
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg> Stop
+                    </button>
+                    
+                    <div class="control-group">
+                        <label for="tempo-input">Tempo</label>
+                        <input type="range" id="tempo-input" min="60" max="240" value="120">
+                        <span id="tempo-display">120 BPM</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 視覚化エリア -->
+            <div class="visualization-area">
+                <!-- 楽譜・マーク描画コンテナ -->
+                <div class="score-outer-wrapper">
+                    <div id="score-container" class="score-container">
+                        <!-- VexFlowがここにSVGを描画する -->
+                    </div>
+                    <!-- パリティマークと度数を重ねるためのオーバーレイコンテナ -->
+                    <div id="degree-overlay-container" class="degree-overlay-container"></div>
+                </div>
+                
+                <!-- グラフ描画コンテナ -->
+                <div class="graph-wrapper">
+                    <h3 class="graph-title">シェル傾性（緊張度）グラフ</h3>
+                    <div class="chart-container">
+                        <canvas id="parity-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </main>
+        
+        <!-- 理論の補足解説カード -->
+        <footer class="theory-guide card">
+            <h3>シェルパリティ理論の表記ガイド</h3>
+            <div class="guide-grid">
+                <div class="guide-item">
+                    <div class="marker-demo parity-e">e</div>
+                    <div class="guide-desc">
+                        <strong>偶数シェル (Even / オレンジ)</strong>
+                        <p>ベース音に対して2度、4度、6度の関係。浮遊感や緊張感（傾性）を生み出す。</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <div class="marker-demo parity-o">o</div>
+                    <div class="guide-desc">
+                        <strong>奇数シェル (Odd / グレー)</strong>
+                        <p>ベース音に対してRt、3度、5度、7度の関係。協和し、安定した響き（傾性ゼロ）。</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <div class="deg-demo">Rt / 6</div>
+                    <div class="guide-desc">
+                        <strong>分数コード度数表記</strong>
+                        <p>スラッシュの左が「コードルートに対する度数」、右が「ベース音に対する度数」を表す。</p>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Pythonから動的にデータが注入される領域 -->
+    <script id="analysis-data" type="application/json">
+        null
+    </script>
+    
+    <!-- アプリケーションロジック -->
+    <script src="app.js"></script>
+</body>
+</html>
