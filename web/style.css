@@ -275,7 +275,7 @@ body {
 .control-group input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
-    width: 100px;
+    width: 80px;
     height: 6px;
     background: rgba(255, 255, 255, 0.15);
     border-radius: 3px;
@@ -298,11 +298,31 @@ body {
     box-shadow: 0 0 10px var(--primary);
 }
 
+.tempo-num-input {
+    width: 54px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    color: var(--text-primary);
+    padding: 0.15rem 0.3rem;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.9rem;
+    outline: none;
+    text-align: center;
+}
+
+.tempo-num-input::-webkit-inner-spin-button,
+.tempo-num-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
 /* Score / Overlay Container */
 .score-outer-wrapper {
     position: relative;
     width: 100%;
-    background: rgba(255, 255, 255, 0.02);
+    background: #ffffff;
     border: 1px solid var(--bg-card-border);
     border-radius: 0.75rem;
     padding: 1.5rem;
@@ -394,9 +414,9 @@ body {
 .code-badge-overlay {
     position: absolute;
     transform: translateX(-50%);
-    background: rgba(139, 92, 246, 0.15);
-    border: 1px solid rgba(139, 92, 246, 0.3);
-    color: #c084fc;
+    background: #1e1b4b; /* 暗い紫色で白背景に対する視認性を確保 */
+    border: 1px solid rgba(139, 92, 246, 0.5);
+    color: #e9d5ff; /* 明るい紫色 */
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 13px;

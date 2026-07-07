@@ -184,8 +184,14 @@ def parse_midi(midi_path):
     melody_events.sort(key=lambda x: x['tick'])
     chord_events.sort(key=lambda x: x['tick'])
     
+    # テンポ（BPM）の計算。テンポ変更イベントが存在する場合は最初の値を採用する
+    initial_bpm = 120
+    if tempo_changes:
+        initial_bpm = int(round(mido.tempo2bpm(tempo_changes[0][1])))
+        
     return {
         'ticks_per_beat': ticks_per_beat,
+        'tempo': initial_bpm,
         'melody': melody_events,
         'chords': chord_events
     }

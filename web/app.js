@@ -89,6 +89,12 @@ function loadAnalysisData(data) {
     document.getElementById('btn-play').disabled = false;
     document.getElementById('btn-stop').disabled = false;
     
+    // テンポ入力UIの同期
+    const tempoSlider = document.getElementById('tempo-input');
+    const tempoNumber = document.getElementById('tempo-number-input');
+    if (tempoSlider) tempoSlider.value = appState.tempo;
+    if (tempoNumber) tempoNumber.value = appState.tempo;
+    
     // 再描画
     renderAll();
 }
@@ -419,11 +425,12 @@ function renderChart() {
             },
             scales: {
                 y: {
-                    min: 0,
-                    max: 3,
+                    min: -0.3,
+                    max: 3.3,
                     ticks: {
                         stepSize: 1,
                         callback: function(value) {
+                            if (value < 0 || value > 3 || value % 1 !== 0) return '';
                             const labels = ['0: 安定 (odd)', '1: 弱緊張 (2/6)', '2: 中緊張 (4/b6)', '3: 強緊張 (b2)'];
                             return labels[value];
                         },
@@ -456,8 +463,8 @@ function setupPlaybackControls() {
     const btnPlay = document.getElementById('btn-play');
     const btnPause = document.getElementById('btn-pause');
     const btnStop = document.getElementById('btn-stop');
-    const tempoInput = document.getElementById('tempo-input');
-    const tempoDisplay = document.getElementById('tempo-display');
+    const tempoSlider = document.getElementById('tempo-input');
+    const tempoNumber = document.getElementById('tempo-number-input');
     
     btnPlay.addEventListener('click', () => {
         startPlayback();
@@ -471,15 +478,31 @@ function setupPlaybackControls() {
         stopPlayback();
     });
     
-    tempoInput.addEventListener('click', (e) => {
-        // スライダー調整時
-        appState.tempo = parseInt(e.target.value);
-        tempoDisplay.textContent = `${appState.tempo} BPM`;
+    function updateTempo(newTempo) {
+        newTempo = Math.max(60, Math.min(240, newTempo));
+        appState.tempo = newTempo;
+        tempoSlider.value = newTempo;
+        tempoNumber.value = newTempo;
+    }
+    
+    tempoSlider.addEventListener('input', (e) => {
+        updateTempo(parseInt(e.target.value));
     });
     
-    tempoInput.addEventListener('input', (e) => {
-        appState.tempo = parseInt(e.target.value);
-        tempoDisplay.textContent = `${appState.tempo} BPM`;
+    tempoNumber.addEventListener('change', (e) => {
+        let val = parseInt(e.target.value);
+        if (isNaN(val)) val = 120;
+        updateTempo(val);
+    });
+    
+    tempoNumber.addEventListener('input', (e) => {
+        let val = parseInt(e.target.value);
+        if (!isNaN(val)) {
+            if (val >= 60 && val <= 240) {
+                appState.tempo = val;
+                tempoSlider.value = val;
+            }
+        }
     });
 }
 
