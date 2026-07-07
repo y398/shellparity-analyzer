@@ -130,7 +130,7 @@ function renderScore() {
     
     // VexFlow レンダラーのセットアップ
     const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-    renderer.resize(totalWidth, 280);
+    renderer.resize(totalWidth, 310); // コードバッジ表示のため高さを310に拡張する
     const context = renderer.getContext();
     context.setFont("Arial", 10, "").setBackgroundFillStyle("#eed");
     
@@ -318,11 +318,18 @@ function renderOverlays() {
     const overlayContainer = document.getElementById('degree-overlay-container');
     overlayContainer.innerHTML = ''; // クリア
     
+    // score-outer-wrapper の padding 分のオフセット量を取得する
+    // VexFlow の getAbsoluteX() はSVG内座標を返すが、
+    // オーバーレイはpadding付きラッパー内に配置されるためずれが生じる
+    const scoreWrapper = document.querySelector('.score-outer-wrapper');
+    const wrapperStyle = scoreWrapper ? window.getComputedStyle(scoreWrapper) : null;
+    const paddingLeft = wrapperStyle ? parseFloat(wrapperStyle.paddingLeft) : 24;
+
     // 1. 各メロディ音に対するパリティマークと度数の描画
-    // staveNotePositions の絶対X座標を使用して配置する
+    // staveNotePositions の絶対X座標（SVG内）にpadding分を加算して配置する
     appState.staveNotePositions.forEach(pos => {
         const m = appState.melody[pos.index];
-        const x = pos.x;
+        const x = pos.x + paddingLeft; // SVG内X座標にpaddingLeftを加算してずれを補正する
         const y = 15; // ト音記号の五線譜の上の固定Y位置
         
         const overlay = document.createElement('div');
@@ -346,10 +353,11 @@ function renderOverlays() {
     });
     
     // 2. 各コードに対するコード名バッジの描画
-    // chordPositions の絶対X座標を使用して配置する
+    // chordPositions の絶対X座標（SVG内）にpadding分を加算して配置する
+    // ヘ音記号の五線譜はY=135 から始まり高さ約80px。バッジは音符の下（Y=260）に配置する
     appState.chordPositions.forEach(pos => {
-        const x = pos.x;
-        const y = 225; // ヘ音記号の五線譜の下の固定Y位置
+        const x = pos.x + paddingLeft; // paddingLeft分を加算してずれを補正する
+        const y = 265; // ヘ音記号の五線譜の下（音符と被らないように十分な余白を設ける）
         
         const badge = document.createElement('div');
         badge.className = 'code-badge-overlay';
