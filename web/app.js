@@ -492,6 +492,8 @@ function renderOverlays() {
         overlay.className = 'note-overlay';
         overlay.style.left = `${x}px`;
         overlay.style.top = `${y}px`;
+        overlay.style.pointerEvents = 'auto'; // クリックイベントを反応させる
+        overlay.style.cursor = 'pointer';
         
         // パリティマーク
         const parityIcon = document.createElement('div');
@@ -504,6 +506,11 @@ function renderOverlays() {
         degreeLbl.className = 'degree-text-lbl';
         degreeLbl.textContent = m.degree_text;
         overlay.appendChild(degreeLbl);
+
+        // クリックで再生位置をシーク
+        overlay.addEventListener('click', () => {
+            seekToTick(m.tick);
+        });
         
         overlayContainer.appendChild(overlay);
     });
@@ -518,7 +525,14 @@ function renderOverlays() {
         badge.className = 'code-badge-overlay';
         badge.style.left = `${x}px`;
         badge.style.top = `${y}px`;
+        badge.style.pointerEvents = 'auto'; // クリックイベントを反応させる
+        badge.style.cursor = 'pointer';
         badge.textContent = pos.name || 'N.C.';
+
+        // クリックで再生位置をシーク
+        badge.addEventListener('click', () => {
+            seekToTick(pos.tick);
+        });
         
         overlayContainer.appendChild(badge);
     });
@@ -758,13 +772,18 @@ function startPlayback() {
     const startTime = appState.audioCtx.currentTime;
     const startTick = appState.playbackPosition;
     
+    // 起動時に即座に現在の再生位置の音をスケジュールする。
+    // これにより、シークした直後や再生開始直後の音がスキップされるのを防ぐ。
+    const ticksPerSec = (appState.tempo / 60) * appState.ticksPerBeat;
+    scheduleNotes(startTick, ticksPerSec);
+    updatePlaybackIndicator(startTick);
+    
     // スケジューラータイマーの起動（50ms間隔で走査）
     appState.playbackTimer = setInterval(() => {
         const elapsedSec = appState.audioCtx.currentTime - startTime;
         // tick換算
         // 1秒あたりのbeats = BPM / 60
         // 1秒あたりのticks = (BPM / 60) * ticksPerBeat
-        const ticksPerSec = (appState.tempo / 60) * appState.ticksPerBeat;
         const currentTick = startTick + Math.round(elapsedSec * ticksPerSec);
         
         appState.playbackPosition = currentTick;
@@ -811,6 +830,21 @@ function stopPlayback() {
     if (parityChart) {
         parityChart.setActiveElements([]);
         parityChart.update();
+    }
+}
+
+// 任意のtick位置へシーク（再生位置変更）する
+function seekToTick(targetTick) {
+    const wasPlaying = appState.isPlaying;
+    if (wasPlaying) {
+        pausePlayback();
+    }
+    
+    appState.playbackPosition = targetTick;
+    updatePlaybackIndicator(targetTick);
+    
+    if (wasPlaying) {
+        startPlayback();
     }
 }
 
