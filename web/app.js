@@ -256,8 +256,12 @@ function renderScore() {
                 else if (pt.key.includes('b') && pt.key !== 'b/4') sn.addModifier(new VF.Accidental('b'), 0);
 
                 if (firstPart) {
-                    // 前小節最後の音符とタイで結ぶ
-                    tieTargets.push({ prevNote: pt.prevNote, nextNote: sn, indices: [0] });
+                    // 改行（折り返し）の最初の小節である場合はタイの描画をスキップする。
+                    const isNewLine = ((bar - 1) % barsPerLine === 0);
+                    if (!isNewLine) {
+                        // 前小節最後の音符とタイで結ぶ
+                        tieTargets.push({ prevNote: pt.prevNote, nextNote: sn, indices: [0] });
+                    }
                     firstPart = false;
                 }
                 // 同じ音価が分割される場合（設計上まれ）
@@ -440,10 +444,19 @@ function renderScore() {
             // 各メロディノートの絶対描画座標（X, Y）を保存する
             trebleNotes.forEach(sn => {
                 if (sn.melodyIndex !== undefined) {
+                    // 音符の頭（Notehead）の正確な中心X座標を取得する。
+                    // 臨時記号や余白による getAbsoluteX() の左ずれを補正する。
+                    let noteX = sn.getAbsoluteX();
+                    if (sn.getNoteHeadBeginX && sn.getNoteHeadEndX) {
+                        noteX = (sn.getNoteHeadBeginX() + sn.getNoteHeadEndX()) / 2;
+                    } else if (sn.getNoteHeadBeginX) {
+                        noteX = sn.getNoteHeadBeginX() + 6; // Noteheadの一般的な半幅をオフセットする。
+                    }
+
                     appState.staveNotePositions.push({
                         index: sn.melodyIndex,
-                        x: sn.getAbsoluteX(),
-                        y: yTreble,
+                        x: noteX,
+                        y: yTreble, // 上下位置は一定（行上端）に保つ
                         tick: appState.melody[sn.melodyIndex].tick
                     });
                 }
@@ -452,9 +465,17 @@ function renderScore() {
             // 各コードの絶対描画座標（X, Y）を保存する
             bassNotes.forEach(bn => {
                 if (bn.chordData !== undefined) {
+                    // コード音符の頭の正確な中心X座標を取得する。
+                    let noteX = bn.getAbsoluteX();
+                    if (bn.getNoteHeadBeginX && bn.getNoteHeadEndX) {
+                        noteX = (bn.getNoteHeadBeginX() + bn.getNoteHeadEndX()) / 2;
+                    } else if (bn.getNoteHeadBeginX) {
+                        noteX = bn.getNoteHeadBeginX() + 6;
+                    }
+
                     appState.chordPositions.push({
                         tick: bn.chordData.tick,
-                        x: bn.getAbsoluteX(),
+                        x: noteX,
                         y: yBass + 130, // ヘ音記号の下部（コードバッジのY座標）
                         name: bn.chordData.detected_name || 'N.C.'
                     });
@@ -486,7 +507,7 @@ function renderOverlays() {
     appState.staveNotePositions.forEach(pos => {
         const m = appState.melody[pos.index];
         const x = pos.x + paddingLeft; // SVG内X座標にpaddingLeftを加算してずれを補正する
-        const y = pos.y !== undefined ? pos.y : 15; // 保存されたY座標を使用する
+        const y = pos.y !== undefined ? pos.y : 15; // 保存された一定のY座標（yTreble）を使用する
         
         const overlay = document.createElement('div');
         overlay.className = 'note-overlay';
