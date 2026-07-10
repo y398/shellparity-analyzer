@@ -185,6 +185,8 @@ function renderScore() {
     // 小節をまたぐ音符のタイを管理するリスト
     // { toBar, key, melodyIndex, noteObj } の形式で次小節最初の音符と接続する
     let pendingTies = []; // { bar, key, remainTicks, origMelodyIndex }
+    // 小節をまたぐコードのタイを管理するリスト
+    let pendingBassChords = []; // { bar, keys, remainTicks, prevNote, detectedName, chordData }
 
     // 小節ごとに描画
     for (let bar = 1; bar <= appState.totalBars; bar++) {
@@ -254,6 +256,7 @@ function renderScore() {
                 const sn = new VF.StaveNote({ clef: "treble", keys: [pt.key], duration: vex });
                 if (pt.key.includes('#')) sn.addModifier(new VF.Accidental('#'), 0);
                 else if (pt.key.includes('b') && pt.key !== 'b/4') sn.addModifier(new VF.Accidental('b'), 0);
+                if (vex.includes('d')) sn.addModifier(new VF.Dot(), 0);
 
                 if (firstPart) {
                     // 改行（折り返し）の最初の小節である場合はタイの描画をスキップする。
@@ -309,6 +312,7 @@ function renderScore() {
                 const sn = new VF.StaveNote({ clef: "treble", keys: [key], duration: vex });
                 if (key.includes('#')) sn.addModifier(new VF.Accidental('#'), 0);
                 else if (key.includes('b') && !key.startsWith('b/')) sn.addModifier(new VF.Accidental('b'), 0);
+                if (vex.includes('d')) sn.addModifier(new VF.Dot(), 0);
 
                 // 小節内で分割された場合はタイで接続する
                 if (prevSn) {
@@ -346,73 +350,149 @@ function renderScore() {
 
         // =====================================================================
         // --- コード（Bass）ノートの構築 ---
-        // 小節内の全コードを次のコードまでの間隔から音価を計算して配置する
+        // 小節内のコードを実音価で配置し、小節をまたぐ場合はタイで接続する
         // =====================================================================
         const barChords = [...chordsByBar[bar]].sort((a, b) => a.tick - b.tick);
         let bassNotes = [];
 
-        if (barChords.length > 0) {
-            let bassCursor = barStartTick(bar);
+        // 前小節からの持ち越しコードの抽出
+        let myPendingChords = pendingBassChords.filter(p => p.bar === bar);
+        pendingBassChords = pendingBassChords.filter(p => p.bar !== bar);
 
-            barChords.forEach((c, i) => {
-                // コードが鳴るまでの空き時間を休符で埋める
-                if (c.tick > bassCursor + 10) {
-                    let restTicks = c.tick - bassCursor;
-                    while (restTicks > 0 && bassCursor < barEndTick(bar)) {
-                        const avail = barEndTick(bar) - bassCursor;
-                        const { vex, usedTicks } = ticksToVexDuration(Math.min(restTicks, avail), tpb);
-                        bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: vex + 'r' }));
-                        restTicks -= usedTicks;
-                        bassCursor += usedTicks;
+        let bassCursor = barStartTick(bar);
+
+        // 1. 持ち越しコードの配置
+        for (const pc of myPendingChords) {
+            let rem = pc.remainTicks;
+            let firstPart = true;
+            while (rem > 0 && bassCursor < barEndTick(bar)) {
+                const avail = barEndTick(bar) - bassCursor;
+                const { vex, usedTicks } = ticksToVexDuration(Math.min(rem, avail), tpb);
+                const chordNote = new VF.StaveNote({ clef: "bass", keys: pc.keys, duration: vex });
+                
+                // アクシデンタルと付点の適用
+                pc.keys.forEach((k, idx) => {
+                    if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
+                    else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
+                });
+                if (vex.includes('d')) {
+                    for (let idx = 0; idx < pc.keys.length; idx++) {
+                        chordNote.addModifier(new VF.Dot(), idx);
                     }
                 }
 
-                // 次のコードもしくは小節終了までの間隔を計算する
-                const nextTick = (i + 1 < barChords.length)
-                    ? barChords[i + 1].tick
-                    : barEndTick(bar);
-                
-                // 次のコードまでのtick数を小節内に収める
-                let chordTicks = Math.min(nextTick - c.tick, barEndTick(bar) - c.tick);
-                const keys = c.notes.map(n => midiNoteToVexKey(n));
-
-                let isFirstNoteOfChord = true;
-                
-                // コードの長さを分割して配置する（残余がある場合は複数音符に）
-                while (chordTicks > 0 && bassCursor < barEndTick(bar)) {
-                    const avail = barEndTick(bar) - bassCursor;
-                    const { vex, usedTicks } = ticksToVexDuration(Math.min(chordTicks, avail), tpb);
-                    
-                    const chordNote = new VF.StaveNote({ clef: "bass", keys, duration: vex });
-
-                    // アクシデンタルの追加
-                    keys.forEach((k, idx) => {
-                        if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
-                        else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
-                    });
-
-                    if (isFirstNoteOfChord) {
-                        chordNote.chordData = c;
-                        chordNote.noteId = `chord-note-${c.tick}`;
-                        isFirstNoteOfChord = false;
+                if (firstPart) {
+                    // 前小節最後の音符とタイで結ぶ（改行をまたがない場合のみ）
+                    const isNewLine = ((bar - 1) % barsPerLine === 0);
+                    if (!isNewLine) {
+                        const indices = pc.keys.map((_, idx) => idx);
+                        tieTargets.push({ prevNote: pc.prevNote, nextNote: chordNote, indices });
                     }
-                    
-                    // ベース音符のタイは省略（視認性優先）し、音符を並べるのみとする
-                    bassNotes.push(chordNote);
-                    chordTicks -= usedTicks;
+                    firstPart = false;
+                }
+
+                bassNotes.push(chordNote);
+                rem -= usedTicks;
+                bassCursor += usedTicks;
+
+                if (rem > 0 && bassCursor >= barEndTick(bar)) {
+                    // さらに次の小節へ持ち越す
+                    pendingBassChords.push({
+                        bar: bar + 1,
+                        keys: pc.keys,
+                        remainTicks: rem,
+                        prevNote: chordNote,
+                        detectedName: pc.detectedName,
+                        chordData: pc.chordData
+                    });
+                    rem = 0;
+                }
+            }
+        }
+
+        // 2. 新規コードの配置
+        for (const c of barChords) {
+            // コード開始までの空きを休符で埋める
+            if (c.tick > bassCursor + 10) {
+                let restTicks = c.tick - bassCursor;
+                while (restTicks > 0 && bassCursor < barEndTick(bar)) {
+                    const avail = barEndTick(bar) - bassCursor;
+                    const { vex, usedTicks } = ticksToVexDuration(Math.min(restTicks, avail), tpb);
+                    bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: vex + 'r' }));
+                    restTicks -= usedTicks;
                     bassCursor += usedTicks;
                 }
-            });
-
-            // 小節末尾の残りを休符で埋める
-            let bassLeft = barEndTick(bar) - bassCursor;
-            while (bassLeft > 5) {
-                const { vex, usedTicks } = ticksToVexDuration(bassLeft, tpb);
-                bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: vex + 'r' }));
-                bassLeft -= usedTicks;
             }
-        } else {
-            // コードがない小節は全休符にする
+
+            const keys = c.notes.map(n => midiNoteToVexKey(n));
+            const noteEndAbsTick = c.tick + c.duration;
+            const inBarTicks = Math.min(noteEndAbsTick, barEndTick(bar)) - c.tick;
+
+            let noteTicksLeft = inBarTicks;
+            let prevSn = null;
+            let isFirstNoteOfChord = true;
+
+            while (noteTicksLeft > 0 && bassCursor < barEndTick(bar)) {
+                const avail = barEndTick(bar) - bassCursor;
+                const { vex, usedTicks } = ticksToVexDuration(Math.min(noteTicksLeft, avail), tpb);
+                const chordNote = new VF.StaveNote({ clef: "bass", keys, duration: vex });
+
+                // アクシデンタルと付点の適用
+                keys.forEach((k, idx) => {
+                    if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
+                    else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
+                });
+                if (vex.includes('d')) {
+                    for (let idx = 0; idx < keys.length; idx++) {
+                        chordNote.addModifier(new VF.Dot(), idx);
+                    }
+                }
+
+                // 小節内分割時のタイの接続
+                if (prevSn) {
+                    const indices = keys.map((_, idx) => idx);
+                    tieTargets.push({ prevNote: prevSn, nextNote: chordNote, indices });
+                }
+
+                // 再生座標保存等のための情報付与（分割先頭のみ）
+                if (isFirstNoteOfChord) {
+                    chordNote.chordData = c;
+                    chordNote.noteId = `chord-note-${c.tick}`;
+                    isFirstNoteOfChord = false;
+                }
+
+                bassNotes.push(chordNote);
+                prevSn = chordNote;
+                noteTicksLeft -= usedTicks;
+                bassCursor += usedTicks;
+            }
+
+            // 次の小節へ持ち越す
+            const crossTicks = noteEndAbsTick - barEndTick(bar);
+            if (crossTicks > 0 && prevSn !== null) {
+                pendingBassChords.push({
+                    bar: bar + 1,
+                    keys,
+                    remainTicks: crossTicks,
+                    prevNote: prevSn,
+                    detectedName: c.detected_name || 'N.C.',
+                    chordData: c
+                });
+            }
+
+            bassCursor = Math.min(c.tick + inBarTicks, barEndTick(bar));
+        }
+
+        // 3. 小節の残り時間を休符で埋める
+        let bassTailTicks = barEndTick(bar) - bassCursor;
+        while (bassTailTicks > 5) {
+            const { vex, usedTicks } = ticksToVexDuration(bassTailTicks, tpb);
+            bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: vex + 'r' }));
+            bassTailTicks -= usedTicks;
+        }
+
+        // 何もない小節（新規コードも持ち越しもない）は全休符
+        if (bassNotes.length === 0) {
             bassNotes.push(new VF.StaveNote({ clef: "bass", keys: ["d/3"], duration: "1r" }));
         }
 

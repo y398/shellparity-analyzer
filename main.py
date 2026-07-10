@@ -203,6 +203,10 @@ class AnalyzerHTTPRequestHandler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 mime = 'text/css' if asset_name.endswith('.css') else 'application/javascript'
                 self.send_header('Content-Type', f'{mime}; charset=utf-8')
+                # 開発時のブラウザキャッシュによる古いJS/CSSの読み込みを防止するため、キャッシュを無効化する
+                self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+                self.send_header('Pragma', 'no-cache')
+                self.send_header('Expires', '0')
                 self.end_headers()
                 with open(asset_path, 'r', encoding='utf-8') as f:
                     self.wfile.write(f.read().encode('utf-8'))
