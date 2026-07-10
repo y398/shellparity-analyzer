@@ -319,6 +319,25 @@ body {
     margin: 0;
 }
 
+.key-select {
+    background: rgba(0, 0, 0, 0.03);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 4px;
+    color: var(--text-primary);
+    padding: 0.2rem 0.5rem;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.9rem;
+    outline: none;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.key-select:focus {
+    border-color: var(--primary);
+    background: #fff;
+}
+
 /* Score / Overlay Container */
 .score-outer-wrapper {
     position: relative;

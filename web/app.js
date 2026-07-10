@@ -20,7 +20,8 @@ let appState = {
     playbackPosition: 0, // 現在の再生 tick
     maxTicks: 0,
     staveNotePositions: [], // 各メロディノートの描画X座標を保持
-    chordPositions: []      // 各コードの描画X座標を保持
+    chordPositions: [],     // 各コードの描画X座標を保持
+    keySignature: 'C'       // 選択された調号（デフォルト：C/Am）
 };
 
 // グラフオブジェクト
@@ -35,6 +36,16 @@ function initApp() {
     // UI要素のイベントリスナー設定
     setupUpload();
     setupPlaybackControls();
+    
+    // 調号（Key Signature）セレクトボックスの変更を監視し、楽譜を再描画する
+    const keySelect = document.getElementById('key-input');
+    if (keySelect) {
+        keySelect.value = appState.keySignature;
+        keySelect.addEventListener('change', (e) => {
+            appState.keySignature = e.target.value;
+            renderAll();
+        });
+    }
     
     // HTML内に埋め込まれた初期データを取得
     const dataEl = document.getElementById('analysis-data');
@@ -109,13 +120,129 @@ function renderAll() {
     setTimeout(renderOverlays, 100);
 }
 
+// 各調（メジャー）ごとの12ピッチクラス(0-11)の音名、臨時記号、オクターブ調整マッピング
+// 0=C, 1=C#/Db, 2=D, 3=D#/Eb, 4=E, 5=F, 6=F#/Gb, 7=G, 8=G#/Ab, 9=A, 10=A#/Bb, 11=B
+const KEY_MAPS = {
+    'C': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'c', acc: '#',  oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'e', acc: 'b',  oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'f', acc: '#',  oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'g', acc: '#',  oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: 'b',  oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'G': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'c', acc: '#',  oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'e', acc: 'b',  oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: 'n',  oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'g', acc: '#',  oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: 'b',  oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'D': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'e', acc: 'b',  oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: 'n',  oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'g', acc: '#',  oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: 'b',  oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'A': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'd', acc: '#',  oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: 'n',  oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'g', acc: null, oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: 'b',  oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'E': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'd', acc: null, oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: 'n',  oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'g', acc: null, oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'a', acc: '#',  oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'B': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'd', acc: null, oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: 'n',  oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'g', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'F#': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'd', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'e', acc: null, oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'g', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: null, oct: 0 }
+    ],
+    'C#': [
+        { step: 'b', acc: null, oct: -1 },{ step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'd', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'e', acc: null, oct: 0 },
+        { step: 'f', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'g', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: 'n',  oct: 0 }
+    ],
+    'F': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'b',  oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'e', acc: 'b',  oct: 0 }, { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'f', acc: '#',  oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'a', acc: 'b',  oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'b', acc: 'n',  oct: 0 }
+    ],
+    'Bb': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'b',  oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'e', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'g', acc: 'b',  oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'a', acc: 'b',  oct: 0 },
+        { step: 'a', acc: null, oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'b', acc: 'n',  oct: 0 }
+    ],
+    'Eb': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: 'b',  oct: 0 }, { step: 'd', acc: null, oct: 0 },
+        { step: 'e', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'g', acc: 'b',  oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'a', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'b', acc: 'n',  oct: 0 }
+    ],
+    'Ab': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'e', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'g', acc: 'b',  oct: 0 }, { step: 'g', acc: null, oct: 0 }, { step: 'a', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'b', acc: 'n',  oct: 0 }
+    ],
+    'Db': [
+        { step: 'c', acc: null, oct: 0 }, { step: 'd', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'e', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'g', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'a', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'b', acc: 'n',  oct: 0 }
+    ],
+    'Gb': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'd', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'e', acc: null, oct: 0 }, { step: 'e', acc: 'n',  oct: 0 }, { step: 'f', acc: null, oct: 0 },
+        { step: 'g', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'a', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'c', acc: null, oct: 1 }
+    ],
+    'Cb': [
+        { step: 'c', acc: 'n',  oct: 0 }, { step: 'd', acc: null, oct: 0 }, { step: 'd', acc: 'n',  oct: 0 },
+        { step: 'e', acc: null, oct: 0 }, { step: 'f', acc: null, oct: 0 }, { step: 'f', acc: 'n',  oct: 0 },
+        { step: 'g', acc: null, oct: 0 }, { step: 'g', acc: 'n',  oct: 0 }, { step: 'a', acc: null, oct: 0 },
+        { step: 'a', acc: 'n',  oct: 0 }, { step: 'b', acc: null, oct: 0 }, { step: 'c', acc: null, oct: 1 }
+    ]
+};
+
+// マイナーキーを対応するメジャーキー（平行調）へマッピングする
+const KEY_ALIASES = {
+    'Am': 'C', 'Em': 'G', 'Bm': 'D', 'F#m': 'A', 'C#m': 'E', 'G#m': 'B', 'D#m': 'F#', 'A#m': 'C#',
+    'Dm': 'F', 'Gm': 'Bb', 'Cm': 'Eb', 'Fm': 'Ab', 'Bbm': 'Db', 'Ebm': 'Gb', 'Abm': 'Cb'
+};
+
+// MIDIピッチから調号に基づいたVexFlowキー名と臨時記号を得る関数
+function getNoteKeyAndAccidental(midiNote, keySig) {
+    const canonicalKey = KEY_ALIASES[keySig] || keySig;
+    const map = KEY_MAPS[canonicalKey] || KEY_MAPS['C'];
+    const pc = midiNote % 12;
+    const entry = map[pc];
+    
+    const baseOctave = Math.floor(midiNote / 12) - 1;
+    const finalOctave = baseOctave + entry.oct;
+    
+    return {
+        key: `${entry.step}/${finalOctave}`,
+        accidental: entry.acc
+    };
+}
+
 // 12音のMIDIノートからVexFlowキー名を取得するヘルパー
 function midiNoteToVexKey(midiNote) {
     const pitchNames = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
     const pitchIndex = midiNote % 12;
     const octave = Math.floor(midiNote / 12) - 1;
     let name = pitchNames[pitchIndex];
-    // VexFlowではシャープはそのまま # を付ける
     return `${name}/${octave}`;
 }
 
@@ -205,8 +332,8 @@ function renderScore() {
         const staveBass   = new VF.Stave(x, yBass, width);
 
         if (isFirstOfLine) {
-            staveTreble.addClef("treble").addTimeSignature("4/4");
-            staveBass.addClef("bass").addTimeSignature("4/4");
+            staveTreble.addClef("treble").addTimeSignature("4/4").addKeySignature(appState.keySignature);
+            staveBass.addClef("bass").addTimeSignature("4/4").addKeySignature(appState.keySignature);
         }
 
         staveTreble.setContext(context).draw();
@@ -254,8 +381,7 @@ function renderScore() {
                 const avail = barEndTick(bar) - cursorTick;
                 const { vex, usedTicks } = ticksToVexDuration(Math.min(rem, avail), tpb);
                 const sn = new VF.StaveNote({ clef: "treble", keys: [pt.key], duration: vex });
-                if (pt.key.includes('#')) sn.addModifier(new VF.Accidental('#'), 0);
-                else if (pt.key.includes('b') && pt.key !== 'b/4') sn.addModifier(new VF.Accidental('b'), 0);
+                if (pt.accidental) sn.addModifier(new VF.Accidental(pt.accidental), 0);
                 if (vex.includes('d')) sn.addModifier(new VF.Dot(), 0);
 
                 if (firstPart) {
@@ -275,7 +401,14 @@ function renderScore() {
 
                 if (rem > 0 && cursorTick >= barEndTick(bar)) {
                     // また小節をまたぐ
-                    pendingTies.push({ bar: bar + 1, key: pt.key, remainTicks: rem, prevNote: sn, origMelodyIndex: pt.origMelodyIndex });
+                    pendingTies.push({
+                        bar: bar + 1,
+                        key: pt.key,
+                        remainTicks: rem,
+                        prevNote: sn,
+                        origMelodyIndex: pt.origMelodyIndex,
+                        accidental: pt.accidental
+                    });
                     rem = 0;
                 }
             }
@@ -300,7 +433,7 @@ function renderScore() {
             // 音符の小節内有効tick数を計算する（小節をまたぐ場合は小節内分のみ）
             const noteEndAbsTick = m.tick + m.duration;
             const inBarTicks = Math.min(noteEndAbsTick, barEndTick(bar)) - noteTick;
-            const key = midiNoteToVexKey(m.note);
+            const { key, accidental } = getNoteKeyAndAccidental(m.note, appState.keySignature);
             const origIndex = appState.melody.indexOf(m);
 
             // 音符を小節内に分割して配置する
@@ -310,8 +443,7 @@ function renderScore() {
                 const avail = barEndTick(bar) - cursorTick;
                 const { vex, usedTicks } = ticksToVexDuration(Math.min(noteTicsLeft, avail), tpb);
                 const sn = new VF.StaveNote({ clef: "treble", keys: [key], duration: vex });
-                if (key.includes('#')) sn.addModifier(new VF.Accidental('#'), 0);
-                else if (key.includes('b') && !key.startsWith('b/')) sn.addModifier(new VF.Accidental('b'), 0);
+                if (accidental) sn.addModifier(new VF.Accidental(accidental), 0);
                 if (vex.includes('d')) sn.addModifier(new VF.Dot(), 0);
 
                 // 小節内で分割された場合はタイで接続する
@@ -334,7 +466,14 @@ function renderScore() {
             // 小節をまたぐ音符を次小節へ持ち越す
             const crossTicks = noteEndAbsTick - barEndTick(bar);
             if (crossTicks > 0 && prevSn !== null) {
-                pendingTies.push({ bar: bar + 1, key, remainTicks: crossTicks, prevNote: prevSn, origMelodyIndex: origIndex });
+                pendingTies.push({
+                    bar: bar + 1,
+                    key,
+                    remainTicks: crossTicks,
+                    prevNote: prevSn,
+                    origMelodyIndex: origIndex,
+                    accidental
+                });
             }
 
             cursorTick = Math.min(noteTick + inBarTicks, barEndTick(bar));
@@ -372,8 +511,8 @@ function renderScore() {
                 
                 // アクシデンタルと付点の適用
                 pc.keys.forEach((k, idx) => {
-                    if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
-                    else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
+                    const acc = pc.accidentals ? pc.accidentals[idx] : null;
+                    if (acc) chordNote.addModifier(new VF.Accidental(acc), idx);
                 });
                 if (vex.includes('d')) {
                     for (let idx = 0; idx < pc.keys.length; idx++) {
@@ -403,7 +542,8 @@ function renderScore() {
                         remainTicks: rem,
                         prevNote: chordNote,
                         detectedName: pc.detectedName,
-                        chordData: pc.chordData
+                        chordData: pc.chordData,
+                        accidentals: pc.accidentals
                     });
                     rem = 0;
                 }
@@ -424,7 +564,8 @@ function renderScore() {
                 }
             }
 
-            const keys = c.notes.map(n => midiNoteToVexKey(n));
+            const noteDataList = c.notes.map(n => getNoteKeyAndAccidental(n, appState.keySignature));
+            const keys = noteDataList.map(nd => nd.key);
             const noteEndAbsTick = c.tick + c.duration;
             const inBarTicks = Math.min(noteEndAbsTick, barEndTick(bar)) - c.tick;
 
@@ -438,9 +579,8 @@ function renderScore() {
                 const chordNote = new VF.StaveNote({ clef: "bass", keys, duration: vex });
 
                 // アクシデンタルと付点の適用
-                keys.forEach((k, idx) => {
-                    if (k.includes('#')) chordNote.addModifier(new VF.Accidental('#'), idx);
-                    else if (k.includes('b') && !k.startsWith('b/')) chordNote.addModifier(new VF.Accidental('b'), idx);
+                noteDataList.forEach((nd, idx) => {
+                    if (nd.accidental) chordNote.addModifier(new VF.Accidental(nd.accidental), idx);
                 });
                 if (vex.includes('d')) {
                     for (let idx = 0; idx < keys.length; idx++) {
@@ -476,7 +616,8 @@ function renderScore() {
                     remainTicks: crossTicks,
                     prevNote: prevSn,
                     detectedName: c.detected_name || 'N.C.',
-                    chordData: c
+                    chordData: c,
+                    accidentals: noteDataList.map(nd => nd.accidental)
                 });
             }
 
