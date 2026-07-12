@@ -21,7 +21,8 @@ let appState = {
     maxTicks: 0,
     staveNotePositions: [], // 各メロディノートの描画X座標を保持
     chordPositions: [],     // 各コードの描画X座標を保持
-    keySignature: 'C'       // 選択された調号（デフォルト：C/Am）
+    keySignature: 'C',       // 選択された調号（デフォルト：C/Am）
+    showRelativeChords: false // コードを相対度数（ディグリーネーム）で表示するかどうか
 };
 
 // グラフオブジェクト
@@ -43,6 +44,16 @@ function initApp() {
         keySelect.value = appState.keySignature;
         keySelect.addEventListener('change', (e) => {
             appState.keySignature = e.target.value;
+            renderAll();
+        });
+    }
+    
+    // 相対度数表示チェックボックスの変更を監視し、楽譜を再描画する
+    const relativeChordInput = document.getElementById('relative-chord-input');
+    if (relativeChordInput) {
+        relativeChordInput.checked = appState.showRelativeChords;
+        relativeChordInput.addEventListener('change', (e) => {
+            appState.showRelativeChords = e.target.checked;
             renderAll();
         });
     }
@@ -245,6 +256,48 @@ function midiNoteToVexKey(midiNote) {
     let name = pitchNames[pitchIndex];
     return `${name}/${octave}`;
 }
+
+// 各調のルート音のピッチクラス定義
+const KEY_ROOTS = {
+    'C': 0, 'G': 7, 'D': 2, 'A': 9, 'E': 4, 'B': 11, 'F#': 6, 'C#': 1,
+    'F': 5, 'Bb': 10, 'Eb': 3, 'Ab': 8, 'Db': 1, 'Gb': 6, 'Cb': 11
+};
+
+// コードネームを調号に応じた相対度数（ディグリーネーム）文字列に変換する関数
+function getRelativeChordName(chord, keySig) {
+    if (!chord) return '';
+    const name = chord.detected_name || '';
+    if (name === 'N.C.') return 'N.C.';
+    
+    const canonicalKey = KEY_ALIASES[keySig] || keySig;
+    const keyRoot = KEY_ROOTS[canonicalKey] !== undefined ? KEY_ROOTS[canonicalKey] : 0;
+    
+    // 正規表現で [ルート] [サフィックス] [/ベース] に分解する
+    const regex = /^([A-G][#b♯♭]?)([^/]*)(?:\/([A-G][#b♯♭]?))?$/;
+    const match = name.match(regex);
+    if (!match) return name;
+    
+    const suffix = match[2];
+    const bassName = match[3];
+    
+    const DEGREE_ROMANS = ['I', '♭II', 'II', '♭III', 'III', 'IV', '♭V', 'V', '♭VI', 'VI', '♭VII', 'VII'];
+    
+    // ルート音の相対度数をローマ数字に変換する
+    const rootDiff = (chord.root_val - keyRoot + 12) % 12;
+    const romanRoot = DEGREE_ROMANS[rootDiff];
+    
+    let result = romanRoot + suffix;
+    
+    // 分数コードの場合はベース音も同様に変換する
+    if (bassName && chord.bass_val !== undefined) {
+        const bassDiff = (chord.bass_val - keyRoot + 12) % 12;
+        const romanBass = DEGREE_ROMANS[bassDiff];
+        result += '/' + romanBass;
+    }
+    
+    return result;
+}
+
 
 // tick数からVexFlow音価文字列と使用ティック数を返すヘルパー関数
 // ticks_per_beatを基準に、最も近い小さい標準音価に対応させる。
@@ -698,7 +751,8 @@ function renderScore() {
                         tick: bn.chordData.tick,
                         x: noteX,
                         y: yBass + 130, // ヘ音記号の下部（コードバッジのY座標）
-                        name: bn.chordData.detected_name || 'N.C.'
+                        name: bn.chordData.detected_name || 'N.C.',
+                        chordData: bn.chordData
                     });
                 }
             });
@@ -769,7 +823,13 @@ function renderOverlays() {
         badge.style.top = `${y}px`;
         badge.style.pointerEvents = 'auto'; // クリックイベントを反応させる
         badge.style.cursor = 'pointer';
-        badge.textContent = pos.name || 'N.C.';
+        
+        // 相対度数表示の切り替え
+        if (appState.showRelativeChords && pos.chordData) {
+            badge.textContent = getRelativeChordName(pos.chordData, appState.keySignature);
+        } else {
+            badge.textContent = pos.name || 'N.C.';
+        }
 
         // クリックで再生位置をシーク
         badge.addEventListener('click', () => {
