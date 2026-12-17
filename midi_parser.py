@@ -199,7 +199,7 @@ def parse_midi(midi_path):
 
 if __name__ == '__main__':
     # 簡易テスト用
-    res = parse_midi(r"c:\Users\splat\my_develop\shellparity-analyzer\shellparity-analyzer\midi\test.mid")
+    res = parse_midi("midi/test.mid")
     print(f"Parsed {len(res['melody'])} melody notes and {len(res['chords'])} chords.")
     if res['chords']:
         print("First chord:", res['chords'][0])
